@@ -2,21 +2,44 @@
 
 const pool = require('../config/db');
 
-// Function 1: Members list bhejo (Admin sees all, members see only themselves)
+// Function 1: Members list bhejo (Admin sees all, members see only themselves, with optional pagination)
 const getAllMembers = async (req, res, next) => {
   try {
+    const { page, limit } = req.query;
+
     if (req.user.role === 'admin') {
+      if (page) {
+        const pageNum = Math.max(1, parseInt(page, 10) || 1);
+        const limitNum = Math.max(1, parseInt(limit, 10) || 10);
+        const offset = (pageNum - 1) * limitNum;
+
+        const countResult = await pool.query('SELECT COUNT(*) FROM members');
+        const total = parseInt(countResult.rows[0].count, 10);
+
+        const result = await pool.query(
+          'SELECT * FROM members ORDER BY id ASC LIMIT $1 OFFSET $2',
+          [limitNum, offset]
+        );
+        return res.status(200).json({
+          members: result.rows,
+          total,
+          page: pageNum,
+          limit: limitNum,
+          totalPages: Math.ceil(total / limitNum) || 1,
+        });
+      }
+
       const result = await pool.query('SELECT * FROM members ORDER BY id ASC');
       return res.status(200).json(result.rows);
     }
 
     // Member sees only their own profile
     if (!req.user.member_id) {
-      return res.status(200).json([]);
+      return res.status(200).json(page ? { members: [], total: 0, page: 1, limit: 10, totalPages: 1 } : []);
     }
 
     const result = await pool.query('SELECT * FROM members WHERE id = $1', [req.user.member_id]);
-    res.status(200).json(result.rows);
+    res.status(200).json(page ? { members: result.rows, total: 1, page: 1, limit: 10, totalPages: 1 } : result.rows);
   } catch (error) {
     next(error);
   }

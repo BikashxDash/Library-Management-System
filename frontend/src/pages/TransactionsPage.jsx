@@ -11,29 +11,30 @@ function TransactionsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  const fetchTransactions = () => {
-    setLoading(true);
-    setError('');
-    const params = statusFilter !== 'all' ? { status: statusFilter } : {};
-    getTransactions(params)
-      .then((res) => {
-        setTransactions(res.data);
-        setLoading(false);
-      })
-      .catch((err) => {
-        setError(err.response?.data?.error || 'Failed to load transactions');
-        setLoading(false);
-      });
-  };
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
-    const params = statusFilter !== 'all' ? { status: statusFilter } : {};
+    const params = {
+      page,
+      limit: 10,
+      ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+    };
+
     getTransactions(params)
       .then((res) => {
         if (isMounted) {
-          setTransactions(res.data);
+          if (res.data?.transactions) {
+            setTransactions(res.data.transactions);
+            setTotalPages(res.data.totalPages || 1);
+            setTotal(res.data.total || 0);
+          } else if (Array.isArray(res.data)) {
+            setTransactions(res.data);
+            setTotal(res.data.length);
+            setTotalPages(1);
+          }
           setLoading(false);
         }
       })
@@ -43,10 +44,11 @@ function TransactionsPage() {
           setLoading(false);
         }
       });
+
     return () => {
       isMounted = false;
     };
-  }, [statusFilter]);
+  }, [statusFilter, page]);
 
   const isAdmin = user?.role === 'admin';
   const pageTitle = isAdmin ? 'All Transactions' : 'My Issued Books & History';
@@ -206,17 +208,7 @@ function TransactionsPage() {
         .tx-state-text {
           color: var(--text-muted);
           font-size: 15px;
-          margin: 0 0 16px 0;
-        }
-        .tx-retry-btn {
-          background: #1C2233;
-          color: #ffffff;
-          border: none;
-          border-radius: 8px;
-          padding: 10px 20px;
-          font-size: 13px;
-          font-weight: 600;
-          cursor: pointer;
+          margin: 0;
         }
         .tx-error-banner {
           background: rgba(220, 53, 69, 0.12);
@@ -226,6 +218,36 @@ function TransactionsPage() {
           padding: 12px 16px;
           margin-bottom: 20px;
           font-size: 14px;
+        }
+        .pagination-bar {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          margin-top: 36px;
+          flex-wrap: wrap;
+        }
+        .pagination-btn {
+          background: var(--card-bg);
+          border: 1px solid var(--border);
+          color: var(--text-primary);
+          padding: 8px 16px;
+          border-radius: 8px;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .pagination-btn:hover:not(:disabled) {
+          border-color: #A9812F;
+        }
+        .pagination-btn:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
+        }
+        .pagination-info {
+          font-size: 13px;
+          color: var(--text-muted);
         }
       `}</style>
 
@@ -256,19 +278,28 @@ function TransactionsPage() {
           <div className="tx-filter-group">
             <button
               className={`tx-filter-btn ${statusFilter === 'all' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('all')}
+              onClick={() => {
+                setStatusFilter('all');
+                setPage(1);
+              }}
             >
               All
             </button>
             <button
               className={`tx-filter-btn ${statusFilter === 'issued' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('issued')}
+              onClick={() => {
+                setStatusFilter('issued');
+                setPage(1);
+              }}
             >
               Issued
             </button>
             <button
               className={`tx-filter-btn ${statusFilter === 'returned' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('returned')}
+              onClick={() => {
+                setStatusFilter('returned');
+                setPage(1);
+              }}
             >
               Returned
             </button>
@@ -279,13 +310,6 @@ function TransactionsPage() {
           <div className="tx-state-box">
             <p className="tx-state-text">Loading transactions...</p>
           </div>
-        ) : error ? (
-          <div className="tx-state-box">
-            <p className="tx-state-text">{error}</p>
-            <button className="tx-retry-btn" onClick={fetchTransactions}>
-              Retry
-            </button>
-          </div>
         ) : filtered.length === 0 ? (
           <div className="tx-state-box">
             <p className="tx-state-text">
@@ -293,58 +317,86 @@ function TransactionsPage() {
             </p>
           </div>
         ) : (
-          <div className="tx-card">
-            <div style={{ overflowX: 'auto' }}>
-              <table className="tx-table">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Book</th>
-                    {isAdmin && <th>Member</th>}
-                    <th>Issue Date</th>
-                    <th>Due Date</th>
-                    <th>Return Date</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((t) => {
-                    const isIssued = t.status === 'issued';
-                    const isOverdue = isIssued && new Date(t.due_date) < new Date();
-                    return (
-                      <tr key={t.id}>
-                        <td>#{t.id}</td>
-                        <td>
-                          <strong>{t.book_title}</strong>
-                        </td>
-                        {isAdmin && (
+          <>
+            <div className="tx-card">
+              <div style={{ overflowX: 'auto' }}>
+                <table className="tx-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Book</th>
+                      {isAdmin && <th>Member</th>}
+                      <th>Issue Date</th>
+                      <th>Due Date</th>
+                      <th>Return Date</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((t) => {
+                      const isIssued = t.status === 'issued';
+                      const due = new Date(t.due_date);
+                      due.setHours(0, 0, 0, 0);
+                      const today = new Date();
+                      today.setHours(0, 0, 0, 0);
+                      const isOverdue = isIssued && due < today;
+                      return (
+                        <tr key={t.id}>
+                          <td>#{t.id}</td>
                           <td>
-                            {t.member_name}
-                            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                              {t.member_email}
-                            </div>
+                            <strong>{t.book_title}</strong>
                           </td>
-                        )}
-                        <td>{new Date(t.issue_date).toLocaleDateString()}</td>
-                        <td>
-                          {new Date(t.due_date).toLocaleDateString()}
-                          {isOverdue && <span className="tx-overdue">⚠️ Overdue</span>}
-                        </td>
-                        <td>
-                          {t.return_date ? new Date(t.return_date).toLocaleDateString() : '—'}
-                        </td>
-                        <td>
-                          <span className={`tx-badge ${t.status}`}>
-                            {t.status}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          {isAdmin && (
+                            <td>
+                              {t.member_name}
+                              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                                {t.member_email}
+                              </div>
+                            </td>
+                          )}
+                          <td>{new Date(t.issue_date).toLocaleDateString()}</td>
+                          <td>
+                            {new Date(t.due_date).toLocaleDateString()}
+                            {isOverdue && <span className="tx-overdue">⚠️ Overdue</span>}
+                          </td>
+                          <td>
+                            {t.return_date ? new Date(t.return_date).toLocaleDateString() : '—'}
+                          </td>
+                          <td>
+                            <span className={`tx-badge ${t.status}`}>
+                              {t.status}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+
+            {totalPages > 1 && (
+              <div className="pagination-bar">
+                <button
+                  className="pagination-btn"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page <= 1}
+                >
+                  « Previous
+                </button>
+                <span className="pagination-info">
+                  Page <strong>{page}</strong> of <strong>{totalPages}</strong> ({total} records)
+                </span>
+                <button
+                  className="pagination-btn"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page >= totalPages}
+                >
+                  Next »
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </>

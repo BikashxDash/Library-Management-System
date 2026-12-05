@@ -198,13 +198,12 @@ const returnBook = async (req, res, next) => {
   }
 };
 
-// Function 3: Transactions ki list bhejo (Admin sees all, members see only their own)
+// Function 3: Transactions ki list bhejo (Admin sees all, members see only their own, with optional pagination)
 const getAllTransactions = async (req, res, next) => {
   try {
-    let query = `
-      SELECT t.id, t.book_id, t.member_id, t.issue_date, t.due_date, t.return_date, t.status,
-             b.title AS book_title, b.author AS book_author,
-             m.name AS member_name, m.email AS member_email
+    const { status, page, limit } = req.query;
+
+    let baseQuery = `
       FROM transactions t
       JOIN books b ON t.book_id = b.id
       JOIN members m ON t.member_id = m.id
@@ -214,19 +213,52 @@ const getAllTransactions = async (req, res, next) => {
     // Agar user admin nahi hai, to sirf unke member_id ki transactions dikhao
     if (req.user.role !== 'admin') {
       if (!req.user.member_id) {
-        return res.status(200).json([]);
+        return res.status(200).json(page ? { transactions: [], total: 0, page: 1, limit: 10, totalPages: 1 } : []);
       }
-      query += ` WHERE t.member_id = $1`;
+      baseQuery += ` WHERE t.member_id = $1`;
       params.push(req.user.member_id);
     }
 
-    const { status } = req.query;
     if (status) {
-      query += params.length > 0 ? ` AND t.status = $${params.length + 1}` : ` WHERE t.status = $1`;
+      baseQuery += params.length > 0 ? ` AND t.status = $${params.length + 1}` : ` WHERE t.status = $1`;
       params.push(status);
     }
 
-    query += ' ORDER BY t.id DESC';
+    if (page) {
+      const pageNum = Math.max(1, parseInt(page, 10) || 1);
+      const limitNum = Math.max(1, parseInt(limit, 10) || 10);
+      const offset = (pageNum - 1) * limitNum;
+
+      const countResult = await pool.query(`SELECT COUNT(*) ${baseQuery}`, params);
+      const total = parseInt(countResult.rows[0].count, 10);
+
+      const paginatedQuery = `
+        SELECT t.id, t.book_id, t.member_id, t.issue_date, t.due_date, t.return_date, t.status,
+               b.title AS book_title, b.author AS book_author,
+               m.name AS member_name, m.email AS member_email
+        ${baseQuery}
+        ORDER BY t.id DESC
+        LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+      `;
+      const paginatedParams = [...params, limitNum, offset];
+
+      const result = await pool.query(paginatedQuery, paginatedParams);
+      return res.status(200).json({
+        transactions: result.rows,
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(total / limitNum) || 1,
+      });
+    }
+
+    const query = `
+      SELECT t.id, t.book_id, t.member_id, t.issue_date, t.due_date, t.return_date, t.status,
+             b.title AS book_title, b.author AS book_author,
+             m.name AS member_name, m.email AS member_email
+      ${baseQuery}
+      ORDER BY t.id DESC
+    `;
 
     const result = await pool.query(query, params);
     res.status(200).json(result.rows);

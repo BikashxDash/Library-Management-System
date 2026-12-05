@@ -2,35 +2,62 @@
 
 const pool = require('../config/db');
 
-// Function 1: Saari books ki list bhejo (search/filter ke saath)
+// Function 1: Saari books ki list bhejo (search/filter aur pagination ke saath)
 const getAllBooks = async (req, res, next) => {
   try {
-    const { title, author, category } = req.query;
+    const { title, author, category, search, page, limit } = req.query;
 
-    let query = 'SELECT * FROM books WHERE 1=1';
+    let baseQuery = ' FROM books WHERE 1=1';
     const values = [];
     let paramIndex = 1;
 
+    if (search) {
+      baseQuery += ` AND (title ILIKE $${paramIndex} OR author ILIKE $${paramIndex} OR isbn ILIKE $${paramIndex})`;
+      values.push(`%${search}%`);
+      paramIndex++;
+    }
+
     if (title) {
-      query += ` AND title ILIKE $${paramIndex}`;
+      baseQuery += ` AND title ILIKE $${paramIndex}`;
       values.push(`%${title}%`);
       paramIndex++;
     }
 
     if (author) {
-      query += ` AND author ILIKE $${paramIndex}`;
+      baseQuery += ` AND author ILIKE $${paramIndex}`;
       values.push(`%${author}%`);
       paramIndex++;
     }
 
     if (category) {
-      query += ` AND category ILIKE $${paramIndex}`;
+      baseQuery += ` AND category ILIKE $${paramIndex}`;
       values.push(`%${category}%`);
       paramIndex++;
     }
 
-    query += ' ORDER BY id ASC';
+    // Agar page query parameter diya hai to pagination apply karo
+    if (page) {
+      const pageNum = Math.max(1, parseInt(page, 10) || 1);
+      const limitNum = Math.max(1, parseInt(limit, 10) || 12);
+      const offset = (pageNum - 1) * limitNum;
 
+      const countResult = await pool.query(`SELECT COUNT(*)${baseQuery}`, values);
+      const total = parseInt(countResult.rows[0].count, 10);
+
+      const paginatedQuery = `SELECT *${baseQuery} ORDER BY id ASC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+      const paginatedValues = [...values, limitNum, offset];
+
+      const result = await pool.query(paginatedQuery, paginatedValues);
+      return res.status(200).json({
+        books: result.rows,
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(total / limitNum) || 1,
+      });
+    }
+
+    const query = `SELECT *${baseQuery} ORDER BY id ASC`;
     const result = await pool.query(query, values);
     res.status(200).json(result.rows);
   } catch (error) {

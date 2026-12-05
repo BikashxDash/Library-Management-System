@@ -415,7 +415,11 @@ function IssueReturnPage() {
                   </thead>
                   <tbody>
                     {filteredIssued.map((t) => {
-                      const isOverdue = new Date(t.due_date) < new Date();
+                      const due = new Date(t.due_date);
+                      due.setHours(0, 0, 0, 0);
+                      const today = new Date();
+                      today.setHours(0, 0, 0, 0);
+                      const isOverdue = due < today;
                       return (
                         <tr key={t.id}>
                           <td>
