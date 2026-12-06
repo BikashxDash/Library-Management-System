@@ -30,8 +30,9 @@ const getAllBooks = async (req, res, next) => {
     }
 
     if (category) {
-      baseQuery += ` AND category ILIKE $${paramIndex}`;
-      values.push(`%${category}%`);
+      // Exact match: warna 'fiction' search me 'non-fiction' bhi aa jaati hai
+      baseQuery += ` AND category = $${paramIndex}`;
+      values.push(category);
       paramIndex++;
     }
 
@@ -96,6 +97,9 @@ const updateBook = async (req, res, next) => {
     const total = parseInt(total_copies, 10);
     const available = parseInt(available_copies, 10);
 
+    if (Number.isNaN(total) || Number.isNaN(available)) {
+      return res.status(400).json({ error: 'Total copies and available copies must be numbers' });
+    }
     if (available < 0) {
       return res.status(400).json({ error: 'Available copies cannot be negative' });
     }

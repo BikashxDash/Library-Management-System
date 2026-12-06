@@ -50,7 +50,7 @@ const protect = async (req, res, next) => {
     // Agar role member hai, to corresponding members table se member_id attach karo
     if (user.role === 'member') {
       const memberResult = await pool.query(
-        'SELECT id, is_active FROM members WHERE email = $1',
+        'SELECT id, is_active FROM members WHERE LOWER(email) = LOWER($1)',
         [user.email]
       );
       if (memberResult.rows.length > 0) {

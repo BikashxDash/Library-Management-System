@@ -21,6 +21,19 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Response interceptor: token expire/invalid ho gaya (401) to user ko logout karke login page pe bhejo
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && localStorage.getItem('token')) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      if (window.location.pathname !== '/login') window.location.assign('/login');
+    }
+    return Promise.reject(error);
+  }
+);
+
 // Helper to construct headers when token is explicitly passed
 const withAuth = (token) => (token ? { headers: { Authorization: `Bearer ${token}` } } : {});
 
@@ -46,7 +59,7 @@ export const getDashboardStats = (token) => api.get('/dashboard', withAuth(token
 
 // Members se related saare API calls
 
-export const getMembers = (token) => api.get('/members', withAuth(token));
+export const getMembers = (params = {}, token) => api.get('/members', { params, ...withAuth(token) });
 
 export const getMemberById = (id, token) => api.get(`/members/${id}`, withAuth(token));
 

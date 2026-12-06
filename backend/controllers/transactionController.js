@@ -12,6 +12,10 @@ const issueBook = async (req, res, next) => {
       return res.status(400).json({ error: 'Book, member, and due date are required' });
     }
 
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(due_date)) || Number.isNaN(Date.parse(due_date))) {
+      return res.status(400).json({ error: 'Due date must be a valid date (YYYY-MM-DD)' });
+    }
+
     await client.query('BEGIN');
 
     // 1. Check member exists and is active

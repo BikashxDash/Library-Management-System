@@ -8,10 +8,15 @@ require('dotenv').config();
 
 const createFirstAdmin = async () => {
   try {
-    // .env se credentials lo; agar nahi mile to sensible defaults
+    // .env se credentials lo; password ka koi default nahi (weak default admin = security risk)
     const name  = process.env.SEED_ADMIN_NAME     || 'Admin';
-    const email = process.env.SEED_ADMIN_EMAIL     || 'admin@example.com';
-    const plainPassword = process.env.SEED_ADMIN_PASSWORD || 'admin123';
+    const email = (process.env.SEED_ADMIN_EMAIL   || 'admin@example.com').toLowerCase();
+    const plainPassword = process.env.SEED_ADMIN_PASSWORD;
+
+    if (!plainPassword || plainPassword.length < 8) {
+      console.error('Set SEED_ADMIN_PASSWORD (min 8 characters) in .env before seeding.');
+      process.exit(1);
+    }
     const role   = 'admin';
     const status = 'approved';
 

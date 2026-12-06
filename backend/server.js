@@ -20,11 +20,14 @@ const dashboardRoutes = require('./routes/dashboardRoutes');
 
 const app = express();
 
+// Render/Vercel jaise proxy ke peeche real client IP chahiye (rate limiter ke liye)
+app.set('trust proxy', 1);
+
 // Security headers (Helmet)
 app.use(helmet());
 
-// CORS aur JSON parsing middleware
-app.use(cors());
+// CORS: FRONTEND_URL set hai to sirf wahi origin allowed, warna (local dev) sab
+app.use(cors(process.env.FRONTEND_URL ? { origin: process.env.FRONTEND_URL.split(',') } : {}));
 app.use(express.json());
 
 // Rate limiter for authentication routes (/api/auth) - brute force protection
@@ -60,16 +63,32 @@ app.use((req, res) => {
 // Central Error Handler Middleware
 // Har unhandled error ya next(err) yahan aayega
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  // Common PostgreSQL errors ko user-friendly 4xx me badlo (500 + raw SQL message nahi)
+  if (err.code === '22P02' || err.code === '22007' || err.code === '22008') {
+    return res.status(400).json({ error: 'Invalid input value' });
+  }
+  if (err.code === '23503') {
+    return res.status(409).json({ error: 'Cannot delete: this record is referenced by other records (history)' });
+  }
+  if (err.code === '23505') {
+    return res.status(409).json({ error: 'A record with this value already exists' });
+  }
+
   console.error('Unhandled server error:', err.message);
   const status = err.status || err.statusCode || 500;
   res.status(status).json({
-    error: err.message || 'Internal server error',
+    // 500 pe internal details client ko mat bhejo
+    error: status >= 500 ? 'Internal server error' : err.message,
   });
 });
 
 // Server ko start karna (sirf tab jab file directly chal rahi ho, test suite me nahi)
 const PORT = process.env.PORT || 5000;
 if (process.env.NODE_ENV !== 'test') {
+  if (!process.env.JWT_SECRET) {
+    console.error('JWT_SECRET is not set. Refusing to start.');
+    process.exit(1);
+  }
   app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });

@@ -66,7 +66,9 @@ Copy `backend/.env.example` → `backend/.env` and fill in your values:
 | `JWT_SECRET` | Secret for signing JWTs | _(required, keep long & random)_ |
 | `SEED_ADMIN_NAME` | Admin display name for seed | `Admin` |
 | `SEED_ADMIN_EMAIL` | Admin email for seed | `admin@example.com` |
-| `SEED_ADMIN_PASSWORD` | Admin password for seed | `admin123` |
+| `SEED_ADMIN_PASSWORD` | Admin password for seed (min 8 chars) | _(required)_ |
+| `DATABASE_URL` | Full Postgres URL for production (overrides `DB_*`, enables SSL) | _(optional)_ |
+| `FRONTEND_URL` | Allowed CORS origin(s) in production | _(optional)_ |
 | `FINE_PER_DAY` | Fine amount (₹) per late day | `5` |
 
 ### Frontend (`frontend/.env`)
@@ -141,7 +143,7 @@ node seed.js
 ```
 
 This reads `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `backend/.env`.  
-Default credentials: `admin@example.com` / `admin123` — **change these in `.env` before seeding in production**.
+Set `SEED_ADMIN_PASSWORD` in `.env` first; there is no default password.
 
 ---
 
@@ -234,7 +236,5 @@ library-management-system/
 │   │   └── services/api.js     # axios helpers for all endpoints
 │   ├── .env                    # ⚠️  never commit this
 │   └── .env.example            # template
-└── docs/
-    └── AUDIT.md                # codebase audit
 ```
 

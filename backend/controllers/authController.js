@@ -7,14 +7,23 @@ const jwt = require('jsonwebtoken');
 // Function 1: Naya member register karo
 const registerUser = async (req, res, next) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, password } = req.body;
+    const email = String(req.body.email || '').trim().toLowerCase();
 
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'Name, email, and password are required' });
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
+
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+
     const existingUser = await pool.query(
-      'SELECT id FROM users WHERE email = $1',
+      'SELECT id FROM users WHERE LOWER(email) = $1',
       [email]
     );
 
@@ -44,14 +53,15 @@ const registerUser = async (req, res, next) => {
 // Function 2: Login karo aur token pao
 const loginUser = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { password } = req.body;
+    const email = String(req.body.email || '').trim().toLowerCase();
 
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
     const userResult = await pool.query(
-      'SELECT * FROM users WHERE email = $1',
+      'SELECT * FROM users WHERE LOWER(email) = $1',
       [email]
     );
 
@@ -131,7 +141,7 @@ const approveUser = async (req, res, next) => {
 
     // Agar role member hai to members table me entry ensure karo
     if (user.role === 'member') {
-      const existingMember = await client.query('SELECT id FROM members WHERE email = $1', [user.email]);
+      const existingMember = await client.query('SELECT id FROM members WHERE LOWER(email) = LOWER($1)', [user.email]);
       if (existingMember.rows.length === 0) {
         await client.query(
           `INSERT INTO members (name, email, is_active) VALUES ($1, $2, true)`,
